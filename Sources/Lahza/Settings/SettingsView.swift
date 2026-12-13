@@ -1,0 +1,167 @@
+import LahzaCore
+import ServiceManagement
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var settings: AppSettings
+
+    @State private var apiKeyDraft = ""
+    @State private var hasSavedKey = false
+    @State private var keySaveFailed = false
+    @State private var hasAccessibility = false
+    @State private var hasScreenRecording = false
+    @State private var launchesAtLogin = false
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField("API key", text: $apiKeyDraft, prompt: Text(hasSavedKey ? "Saved in your keychain" : "sk-ant-…"))
+                    .onSubmit(saveKey)
+                HStack {
+                    Link("Get an API key", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
+                    Spacer()
+                    if keySaveFailed {
+                        Text("Couldn't save to the keychain.").foregroundStyle(.red)
+                    }
+                    if hasSavedKey {
+                        Button("Remove", role: .destructive, action: removeKey)
+                    }
+                    Button("Save", action: saveKey)
+                        .disabled(apiKeyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Picker("Model", selection: $settings.model) {
+                    ForEach(Model.allCases) { model in
+                        Text("\(model.displayName) · \(model.summary)").tag(model)
+                    }
+                }
+            } header: {
+                Text("Claude")
+            } footer: {
+                Text("Lahza sends your selection straight to Anthropic with your own key. Nothing passes through another server.")
+            }
+
+            Section("Behavior") {
+                Picker("Appearance", selection: $settings.appearance) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                TextField("Your language", text: $settings.userLanguage, prompt: Text("English"))
+                Toggle("Show the action bar after selecting text", isOn: $settings.showsBarOnSelection)
+                Toggle("Open at login", isOn: $launchesAtLogin)
+                    .onChange(of: launchesAtLogin) { _, enabled in setLaunchAtLogin(enabled) }
+            }
+
+            Section("Shortcuts") {
+                LabeledContent("Ask about the selection", value: Shortcut.askAboutSelection.display)
+                LabeledContent("Capture a screen area", value: Shortcut.captureRegion.display)
+            }
+
+            Section {
+                PermissionRow(
+                    title: "Accessibility",
+                    detail: "Reads the text you select and pastes results back.",
+                    isGranted: hasAccessibility,
+                    grant: {
+                        Permissions.requestAccessibility()
+                        Permissions.openAccessibilitySettings()
+                    }
+                )
+                PermissionRow(
+                    title: "Screen Recording",
+                    detail: "Captures the screen area you drag over.",
+                    isGranted: hasScreenRecording,
+                    grant: {
+                        Permissions.requestScreenRecording()
+                        Permissions.openScreenRecordingSettings()
+                    }
+                )
+            } header: {
+                Text("Permissions")
+            } footer: {
+                Text("Screen Recording takes effect after you quit and reopen Lahza.")
+            }
+
+            Section("About") {
+                LabeledContent(AppInfo.name, value: "Version \(AppInfo.version)")
+                LabeledContent("Made by", value: AppInfo.Author.name)
+                if let linkedIn = AppInfo.Author.linkedIn {
+                    LabeledContent("LinkedIn") {
+                        Link(linkedIn.path.split(separator: "/").last.map(String.init) ?? "Profile", destination: linkedIn)
+                    }
+                }
+                if let emailURL = AppInfo.Author.emailURL {
+                    LabeledContent("Email") {
+                        Link(AppInfo.Author.email, destination: emailURL)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
+        .task {
+            hasSavedKey = settings.apiKey != nil
+            launchesAtLogin = SMAppService.mainApp.status == .enabled
+            // Permissions are granted in System Settings, so poll while this window is open.
+            while !Task.isCancelled {
+                hasAccessibility = Permissions.hasAccessibility
+                hasScreenRecording = Permissions.hasScreenRecording
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func saveKey() {
+        let key = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        keySaveFailed = !KeychainStore.saveAPIKey(key)
+        if !keySaveFailed {
+            hasSavedKey = true
+            apiKeyDraft = ""
+        }
+    }
+
+    private func removeKey() {
+        KeychainStore.saveAPIKey("")
+        hasSavedKey = false
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            // Registration fails when Lahza isn't running from an app bundle; reflect the real state.
+            launchesAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+}
+
+private struct PermissionRow: View {
+    let title: String
+    let detail: String
+    let isGranted: Bool
+    let grant: () -> Void
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if isGranted {
+                Label("Granted", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                Button("Grant…", action: grant)
+            }
+        }
+    }
+}
