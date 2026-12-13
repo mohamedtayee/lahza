@@ -1,4 +1,4 @@
-.PHONY: build test app run release clean
+.PHONY: build test app run release dmg clean
 
 build:
 	swift build
@@ -17,6 +17,10 @@ run: app
 
 release:
 	Scripts/bundle.sh release
+
+# Universal release packed into build/Lahza-<version>.dmg.
+dmg:
+	Scripts/package.sh
 
 clean:
 	swift package clean

@@ -27,6 +27,16 @@ it into a polished reply in the language of the original message.
 - Xcode 16 or later (to build)
 - An [Anthropic API key](https://console.anthropic.com/settings/keys)
 
+## Install
+
+Download `Lahza-<version>.dmg` from the
+[latest release](https://github.com/mohamedtayee/lahza/releases/latest), open it, and
+drag Lahza to Applications. It runs on Apple silicon and Intel Macs.
+
+Lahza isn't notarized by Apple yet, so macOS blocks it the first time you open it. Open
+System Settings, go to Privacy & Security, scroll down to the message about Lahza, and
+click Open Anyway. You only do this once.
+
 ## Build and run
 
 ```bash
@@ -39,7 +49,8 @@ can paste your API key and grant two permissions:
 - **Accessibility**, to read the text you select and paste results back.
 - **Screen Recording**, to capture the area you drag over.
 
-Other targets: `make test`, `make release`, `make clean`.
+Other targets: `make test`, `make release`, `make dmg` (a universal build packed into a
+disk image), `make clean`.
 
 ### A note on signing
 

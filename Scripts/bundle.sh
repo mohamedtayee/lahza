@@ -3,6 +3,9 @@
 #
 # Usage: Scripts/bundle.sh [debug|release]
 #
+# UNIVERSAL=1 builds for both Apple silicon and Intel instead of only this Mac's
+# architecture.
+#
 # CODESIGN_IDENTITY picks the signing identity. Without it, the script uses the
 # "Lahza Dev" certificate (see Scripts/create-dev-certificate.sh), then the first valid
 # identity in your keychain, then ad hoc signing ("-"). macOS ties the Accessibility
@@ -15,8 +18,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 app="$root/build/Lahza.app"
 
 cd "$root"
-swift build -c "$configuration"
-binary="$(swift build -c "$configuration" --show-bin-path)/Lahza"
+build=(swift build -c "$configuration")
+if [[ "${UNIVERSAL:-}" == 1 ]]; then
+    build+=(--arch arm64 --arch x86_64)
+fi
+"${build[@]}"
+binary="$("${build[@]}" --show-bin-path)/Lahza"
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
