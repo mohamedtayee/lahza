@@ -39,6 +39,12 @@ public enum Action: String, CaseIterable, Identifiable, Sendable {
         self == .rewrite || self == .translate
     }
 
+    /// Whether the result is written in the language the user chose, rather than in the
+    /// language of the selection or of the user's own input.
+    public var usesResultLanguage: Bool {
+        self == .explain || self == .translate
+    }
+
     /// Whether the user is asked to type something before the request is sent:
     /// their question for ``ask``, what they want to say for ``reply``.
     public var takesInput: Bool {

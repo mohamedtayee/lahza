@@ -25,6 +25,9 @@ final class ResultCardModel {
     private(set) var text = ""
     private(set) var isMissingAPIKey = false
     private(set) var didCopy = false
+    /// The language this card's result is written in. Starts as the one chosen in Settings and
+    /// can be changed for this card alone.
+    private(set) var language: String
     var input = ""
 
     @ObservationIgnored var onClose: () -> Void = {}
@@ -41,6 +44,7 @@ final class ResultCardModel {
         self.action = action
         self.content = content
         self.settings = settings
+        language = settings.userLanguage
         phase = action.takesInput ? .composing : .streaming
         thumbnail =
             if case .image(let pngData) = content { NSImage(data: pngData) } else { nil }
@@ -71,6 +75,13 @@ final class ResultCardModel {
     func submitInput() {
         guard canSubmitInput else { return }
         run(promptBuilder.prompt(for: action, content: content, input: input))
+    }
+
+    /// Writes the result again in another language, without changing the one in Settings.
+    func setLanguage(_ language: String) {
+        guard action.usesResultLanguage, language != self.language else { return }
+        self.language = language
+        start()
     }
 
     func refine(with refinement: Refinement) {
@@ -116,7 +127,7 @@ final class ResultCardModel {
     #endif
 
     private var promptBuilder: PromptBuilder {
-        PromptBuilder(userLanguage: settings.userLanguage)
+        PromptBuilder(userLanguage: language)
     }
 
     private func run(_ prompt: Prompt) {
@@ -126,13 +137,13 @@ final class ResultCardModel {
 
         guard let apiKey = settings.apiKey else {
             isMissingAPIKey = true
-            phase = .failed(message: "Add your Anthropic API key in Settings to start using Lahza.")
+            phase = .failed(message: "Add your \(settings.provider.company) API key in Settings to start using Lahza.")
             return
         }
         isMissingAPIKey = false
         phase = .streaming
 
-        let client = AnthropicClient(apiKey: apiKey, model: settings.model)
+        let client = settings.provider.client(apiKey: apiKey, model: settings.model)
         request = Task { [weak self] in
             do {
                 for try await chunk in client.stream(prompt) {

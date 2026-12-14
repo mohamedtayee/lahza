@@ -72,6 +72,10 @@ struct ResultCardView: View {
 
             Spacer()
 
+            if model.action.usesResultLanguage {
+                languageMenu
+            }
+
             if let thumbnail = model.thumbnail {
                 Image(nsImage: thumbnail)
                     .resizable()
@@ -96,6 +100,29 @@ struct ResultCardView: View {
             .help("Close")
             .accessibilityLabel("Close")
         }
+    }
+
+    /// Changes the language of this card's result and writes it again.
+    private var languageMenu: some View {
+        Menu {
+            Picker("Language", selection: Binding(get: { model.language }, set: { model.setLanguage($0) })) {
+                ForEach(Language.menuNames(including: model.language), id: \.self) { name in
+                    Text(Language.menuTitle(for: name)).tag(name)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Label(model.language, systemImage: "globe")
+                .font(.system(size: 12, weight: .medium))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .frame(height: 22)
+        .background(.primary.opacity(0.08), in: Capsule())
+        .help("Language of the result")
+        .accessibilityLabel("Language of the result")
     }
 
     private var inputField: some View {

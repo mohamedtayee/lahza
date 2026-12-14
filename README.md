@@ -1,11 +1,11 @@
 # Lahza
 
-A macOS menu bar app that puts Claude one click away from anything on your screen.
+A macOS menu bar app that puts Claude or ChatGPT one click away from anything on your screen.
 Select text, or drag over an area of the screen, and a small bar of actions appears next
 to it: explain it, translate it, rewrite it, reply to it, or ask your own question.
 
 Lahza is native Swift (SwiftUI and AppKit) with no dependencies. It talks straight to the
-Anthropic API with your own key; nothing passes through another server.
+Anthropic or OpenAI API with your own key; nothing passes through another server.
 
 ## How it works
 
@@ -25,7 +25,8 @@ it into a polished reply in the language of the original message.
 
 - macOS 14 or later
 - Xcode 16 or later (to build)
-- An [Anthropic API key](https://console.anthropic.com/settings/keys)
+- An [Anthropic API key](https://console.anthropic.com/settings/keys) or an
+  [OpenAI API key](https://platform.openai.com/api-keys)
 
 ## Install
 
@@ -95,7 +96,7 @@ Add `LAHZA_APPEARANCE=light` or `LAHZA_APPEARANCE=dark` to force an appearance.
 ## Privacy
 
 Your API key is stored in the macOS keychain. Selected text and screenshots are sent
-only to the Anthropic API, and only when you pick an action. Lahza never reads the
+only to the provider you chose (Anthropic or OpenAI), and only when you pick an action. Lahza never reads the
 clipboard on its own; it borrows it briefly when an app doesn't expose its selection
 or when you choose Replace, then restores what was there.
 

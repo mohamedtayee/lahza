@@ -1,13 +1,13 @@
 import Foundation
 
-/// The parts of the Messages API event stream that Lahza acts on.
+/// The parts of a provider's event stream that Lahza acts on.
 enum StreamEvent: Equatable {
     case text(String)
     case stopped(reason: String)
     case error(message: String)
     case ignored
 
-    /// Parses one line of a server-sent event stream. Only `data:` lines carry a payload;
+    /// Parses one line of the Anthropic Messages API event stream. Only `data:` lines carry a payload;
     /// the event name is repeated inside it, so every other line is ignored.
     static func parse(line: String) -> StreamEvent {
         guard line.hasPrefix("data:") else { return .ignored }
@@ -34,6 +34,47 @@ enum StreamEvent: Equatable {
         }
     }
 
+    /// Parses one line of the OpenAI Chat Completions event stream. Text arrives in
+    /// `choices[0].delta.content`, and the stream ends with a literal `[DONE]`.
+    static func parseChatCompletion(line: String) -> StreamEvent {
+        guard line.hasPrefix("data:") else { return .ignored }
+        let payload = line.dropFirst("data:".count).trimmingCharacters(in: .whitespaces)
+        guard let chunk = try? JSONDecoder().decode(ChatCompletionChunk.self, from: Data(payload.utf8)) else {
+            return .ignored
+        }
+
+        if let error = chunk.error {
+            return .error(message: error.message)
+        }
+        guard let choice = chunk.choices?.first else { return .ignored }
+        if let text = choice.delta?.content, !text.isEmpty {
+            return .text(text)
+        }
+        if let reason = choice.finishReason {
+            return .stopped(reason: reason)
+        }
+        return .ignored
+    }
+
+    private struct ChatCompletionChunk: Decodable {
+        struct Choice: Decodable {
+            struct Delta: Decodable {
+                let content: String?
+            }
+
+            let delta: Delta?
+            let finishReason: String?
+
+            enum CodingKeys: String, CodingKey {
+                case delta
+                case finishReason = "finish_reason"
+            }
+        }
+
+        let choices: [Choice]?
+        let error: APIErrorBody.Detail?
+    }
+
     private struct Payload: Decodable {
         let type: String
         let delta: Delta?
@@ -52,7 +93,7 @@ enum StreamEvent: Equatable {
     }
 }
 
-/// The JSON body the API returns alongside a non-2xx status.
+/// The JSON body both APIs return alongside a non-2xx status.
 struct APIErrorBody: Decodable {
     struct Detail: Decodable {
         let type: String?

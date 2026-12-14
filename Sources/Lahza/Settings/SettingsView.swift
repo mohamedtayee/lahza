@@ -33,10 +33,20 @@ struct SettingsView: View {
             }
 
             Section {
-                SecureField("API key", text: $apiKeyDraft, prompt: Text(hasSavedKey ? "Saved in your keychain" : "sk-ant-…"))
-                    .onSubmit(saveKey)
+                Picker("Provider", selection: $settings.provider) {
+                    ForEach(Provider.allCases) { provider in
+                        Text(provider.displayName).tag(provider)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: settings.provider) { reloadKeyState() }
+                SecureField(
+                    "API key", text: $apiKeyDraft,
+                    prompt: Text(hasSavedKey ? "Saved in your keychain" : settings.provider.keyPlaceholder)
+                )
+                .onSubmit(saveKey)
                 HStack {
-                    Link("Get an API key", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
+                    Link("Get an API key", destination: settings.provider.keysURL)
                     Spacer()
                     if keySaveFailed {
                         Text("Couldn't save to the keychain.").foregroundStyle(.red)
@@ -48,14 +58,14 @@ struct SettingsView: View {
                         .disabled(apiKeyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 Picker("Model", selection: $settings.model) {
-                    ForEach(Model.allCases) { model in
+                    ForEach(settings.provider.models) { model in
                         Text("\(model.displayName) · \(model.summary)").tag(model)
                     }
                 }
             } header: {
-                Text("Claude")
+                Text("AI")
             } footer: {
-                Text("Lahza sends your selection straight to Anthropic with your own key. Nothing passes through another server.")
+                Text("Lahza sends your selection straight to \(settings.provider.company) with your own key. Nothing passes through another server.")
             }
 
             Section("Behavior") {
@@ -65,7 +75,11 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                TextField("Your language", text: $settings.userLanguage, prompt: Text("English"))
+                Picker("Explain and translate into", selection: $settings.userLanguage) {
+                    ForEach(Language.menuNames(including: settings.userLanguage), id: \.self) { name in
+                        Text(Language.menuTitle(for: name)).tag(name)
+                    }
+                }
                 Toggle("Show the action bar after selecting text", isOn: $settings.showsBarOnSelection)
                 Toggle("Open at login", isOn: $launchesAtLogin)
                     .onChange(of: launchesAtLogin) { _, enabled in setLaunchAtLogin(enabled) }
@@ -117,7 +131,7 @@ struct SettingsView: View {
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
         .task {
-            hasSavedKey = settings.apiKey != nil
+            reloadKeyState()
             launchesAtLogin = SMAppService.mainApp.status == .enabled
             // Permissions are granted in System Settings, so poll while this window is open.
             while !Task.isCancelled {
@@ -133,10 +147,17 @@ struct SettingsView: View {
         Permissions.openAccessibilitySettings()
     }
 
+    /// Each provider has its own key, so the field starts over when the provider changes.
+    private func reloadKeyState() {
+        apiKeyDraft = ""
+        keySaveFailed = false
+        hasSavedKey = settings.apiKey != nil
+    }
+
     private func saveKey() {
         let key = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
-        keySaveFailed = !KeychainStore.saveAPIKey(key)
+        keySaveFailed = !KeychainStore.saveAPIKey(key, for: settings.provider)
         if !keySaveFailed {
             hasSavedKey = true
             apiKeyDraft = ""
@@ -144,7 +165,7 @@ struct SettingsView: View {
     }
 
     private func removeKey() {
-        KeychainStore.saveAPIKey("")
+        KeychainStore.saveAPIKey("", for: settings.provider)
         hasSavedKey = false
     }
 

@@ -1,28 +1,9 @@
 import Foundation
 
-public enum AnthropicError: LocalizedError, Equatable {
-    case invalidAPIKey
-    case rateLimited
-    case overloaded
-    case refused
-    case api(status: Int, message: String)
-    case stream(message: String)
-
-    public var errorDescription: String? {
-        switch self {
-        case .invalidAPIKey: "Your API key was rejected. Check it in Settings."
-        case .rateLimited: "You've hit your rate limit. Wait a moment, then try again."
-        case .overloaded: "Claude is overloaded right now. Try again in a moment."
-        case .refused: "Claude declined this request."
-        case .api(_, let message), .stream(let message): message
-        }
-    }
-}
-
 /// A minimal streaming client for the Anthropic Messages API.
 ///
 /// Anthropic ships no Swift SDK, so this talks to the HTTP API directly.
-public struct AnthropicClient: Sendable {
+public struct AnthropicClient: TextStreaming {
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     private static let apiVersion = "2026-10-21"
     private static let fallbackBeta = "server-side-fallback-2026-07-01"
@@ -38,8 +19,6 @@ public struct AnthropicClient: Sendable {
         self.session = session
     }
 
-    /// Sends the prompt and yields the response text as it is generated.
-    /// Cancelling the consuming task cancels the request.
     public func stream(_ prompt: Prompt) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -47,7 +26,7 @@ public struct AnthropicClient: Sendable {
                     let (bytes, response) = try await session.bytes(for: makeRequest(for: prompt))
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else {
-                        throw try await Self.error(status: status, body: bytes)
+                        throw try await RequestError.from(status: status, body: bytes)
                     }
 
                     for try await line in bytes.lines {
@@ -55,9 +34,9 @@ public struct AnthropicClient: Sendable {
                         case .text(let text):
                             continuation.yield(text)
                         case .stopped(let reason) where reason == "refusal":
-                            throw AnthropicError.refused
+                            throw RequestError.refused
                         case .error(let message):
-                            throw AnthropicError.stream(message: message)
+                            throw RequestError.stream(message: message)
                         case .stopped, .ignored:
                             break
                         }
@@ -93,21 +72,6 @@ public struct AnthropicClient: Sendable {
             )
         )
         return request
-    }
-
-    private static func error(status: Int, body: URLSession.AsyncBytes) async throws -> AnthropicError {
-        var data = Data()
-        for try await byte in body.prefix(64 * 1024) {
-            data.append(byte)
-        }
-        let message = (try? JSONDecoder().decode(APIErrorBody.self, from: data))?.error.message
-
-        switch status {
-        case 401: return .invalidAPIKey
-        case 429: return .rateLimited
-        case 529: return .overloaded
-        default: return .api(status: status, message: message ?? "The request failed (HTTP \(status)).")
-        }
     }
 }
 

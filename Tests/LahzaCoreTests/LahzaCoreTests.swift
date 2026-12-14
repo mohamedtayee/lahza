@@ -163,3 +163,81 @@ import Testing
         #expect(source == ["type": "base64", "media_type": "image/png", "data": "/w=="])
     }
 }
+
+@Suite struct LanguageTests {
+    @Test func findsALanguageByNameIgnoringCaseAndSpaces() {
+        #expect(Language(name: " arabic ") == .arabic)
+        #expect(Language(name: "Klingon") == nil)
+    }
+
+    @Test func showsTheNativeNameNextToTheEnglishOne() {
+        #expect(Language.menuTitle(for: "Arabic") == "Arabic · العربية")
+        #expect(Language.menuTitle(for: "English") == "English")
+        #expect(Language.menuTitle(for: "Dutch") == "Dutch")
+    }
+
+    @Test func keepsALanguageThatIsNotInTheList() {
+        #expect(Language.menuNames(including: "Dutch").last == "Dutch")
+        #expect(Language.menuNames(including: "french") == Language.allCases.map(\.name))
+    }
+
+    @Test func onlyExplainAndTranslateUseTheChosenLanguage() {
+        #expect(Action.allCases.filter(\.usesResultLanguage) == [.explain, .translate])
+    }
+}
+
+@Suite struct ChatCompletionStreamTests {
+    @Test func readsTextFromADelta() {
+        let line = #"data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}"#
+        #expect(StreamEvent.parseChatCompletion(line: line) == .text("Hello"))
+    }
+
+    @Test func reportsWhyTheAnswerStopped() {
+        let line = #"data: {"choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}]}"#
+        #expect(StreamEvent.parseChatCompletion(line: line) == .stopped(reason: "content_filter"))
+    }
+
+    @Test func reportsAnErrorSentMidStream() {
+        let line = #"data: {"error":{"message":"Server error","type":"server_error"}}"#
+        #expect(StreamEvent.parseChatCompletion(line: line) == .error(message: "Server error"))
+    }
+
+    @Test(arguments: ["data: [DONE]", "", ": keep-alive", #"data: {"choices":[],"usage":{"total_tokens":3}}"#])
+    func ignoresEverythingElse(line: String) {
+        #expect(StreamEvent.parseChatCompletion(line: line) == .ignored)
+    }
+}
+
+@Suite struct OpenAIClientTests {
+    @Test func buildsAStreamingRequest() throws {
+        let client = OpenAIClient(apiKey: "test-key", model: .gptSol)
+        let prompt = Prompt(system: "Be brief.", content: [.image(pngData: Data([1, 2, 3])), .text("What is this?")])
+        let request = try client.makeRequest(for: prompt)
+
+        #expect(request.url?.absoluteString == "https://api.openai.com/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-key")
+
+        let data = try #require(request.httpBody)
+        let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(body["model"] as? String == "gpt-6.2-sol")
+        #expect(body["stream"] as? Bool == true)
+        #expect(body["max_completion_tokens"] as? Int == 16_000)
+
+        let messages = try #require(body["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as? String } == ["developer", "user"])
+        let parts = try #require(messages[1]["content"] as? [[String: Any]])
+        #expect(parts.map { $0["type"] as? String } == ["image_url", "text"])
+        let image = try #require(parts[0]["image_url"] as? [String: Any])
+        #expect(image["url"] as? String == "data:image/png;base64,AQID")
+    }
+}
+
+@Suite struct ProviderTests {
+    @Test func everyModelBelongsToItsProvidersList() {
+        for provider in Provider.allCases {
+            #expect(!provider.models.isEmpty)
+            #expect(provider.models.contains(provider.defaultModel))
+            #expect(provider.models.allSatisfy { $0.provider == provider })
+        }
+    }
+}

@@ -1,13 +1,13 @@
 import Foundation
+import LahzaCore
 import Security
 
-/// Stores the user's API key in the login keychain.
+/// Stores the user's API keys in the login keychain, one per provider.
 enum KeychainStore {
     private static let service = Bundle.main.bundleIdentifier ?? "dev.lahza.Lahza"
-    private static let account = "anthropic-api-key"
 
-    static func readAPIKey() -> String? {
-        var query = baseQuery
+    static func readAPIKey(for provider: Provider) -> String? {
+        var query = baseQuery(for: provider)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
 
@@ -21,7 +21,8 @@ enum KeychainStore {
     /// Saves the key, or removes it when `key` is empty.
     /// - Returns: Whether the keychain accepted the change.
     @discardableResult
-    static func saveAPIKey(_ key: String) -> Bool {
+    static func saveAPIKey(_ key: String, for provider: Provider) -> Bool {
+        let baseQuery = baseQuery(for: provider)
         SecItemDelete(baseQuery as CFDictionary)
         guard !key.isEmpty else { return true }
 
@@ -30,11 +31,11 @@ enum KeychainStore {
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 
-    private static var baseQuery: [String: Any] {
+    private static func baseQuery(for provider: Provider) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: "\(provider.rawValue)-api-key",
         ]
     }
 }
