@@ -8,12 +8,30 @@ struct SettingsView: View {
     @State private var apiKeyDraft = ""
     @State private var hasSavedKey = false
     @State private var keySaveFailed = false
-    @State private var hasAccessibility = false
+    @State private var hasAccessibility = Permissions.hasAccessibility
     @State private var hasScreenRecording = false
     @State private var launchesAtLogin = false
 
     var body: some View {
         Form {
+            if !hasAccessibility {
+                // The shortcut lands here when it can't read the selection, so say why up front.
+                Section {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Lahza needs Accessibility access").fontWeight(.semibold)
+                            Text("Without it, \(Shortcut.askAboutSelection.display) can't read the text you selected. Turn on Lahza in System Settings, then press the shortcut again.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Grant…", action: grantAccessibility)
+                    }
+                }
+            }
+
             Section {
                 SecureField("API key", text: $apiKeyDraft, prompt: Text(hasSavedKey ? "Saved in your keychain" : "sk-ant-…"))
                     .onSubmit(saveKey)
@@ -63,10 +81,7 @@ struct SettingsView: View {
                     title: "Accessibility",
                     detail: "Reads the text you select and pastes results back.",
                     isGranted: hasAccessibility,
-                    grant: {
-                        Permissions.requestAccessibility()
-                        Permissions.openAccessibilitySettings()
-                    }
+                    grant: grantAccessibility
                 )
                 PermissionRow(
                     title: "Screen Recording",
@@ -111,6 +126,11 @@ struct SettingsView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+    }
+
+    private func grantAccessibility() {
+        Permissions.requestAccessibility()
+        Permissions.openAccessibilitySettings()
     }
 
     private func saveKey() {
